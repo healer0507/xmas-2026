@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<!-- 宣告這是 HTML5 文件（註解放在這行之後，避免影響瀏覽器模式） -->
+<!-- 網頁語言為繁體中文 -->
+<html lang="zh-Hant">
+<!-- 檔案頭部：放設定與樣式 -->
+<head>
+<!-- 文字編碼 UTF-8 -->
+<meta charset="utf-8">
+<!-- 瀏覽器分頁標題 -->
+<title>粒子聖誕樹</title>
+<!-- 載入網路字體 Great Vibes（草寫的 Merry Christmas 用），沒網路時會改用系統草寫字 -->
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Great+Vibes&display=swap">
+<!-- 搜尋用的頁面描述，可忽略 -->
+<meta name="claude:search" content="互動式粒子聖誕樹。一開始是一封信，點擊後信封化為粒子，經過場動畫聚合成金綠色粒子聖誕樹，掛有星星、彩球、燈串與禮物，背景是流動的極光與飄雪。可拖曳旋轉、觸碰撒出星火，底部有跳動的 Merry Christmas 與相識天數。">
+<!-- 手機版面設定：寬度跟隨螢幕並延伸到瀏覽器邊緣 -->
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- 以下是樣式 CSS -->
+<style>
+/* 全域變數：背景色、金色、文字色，並留出手機瀏海的安全距離，要改主色改這裡 */
+:root{--bg:#030812;--gold:#ffe9a8;--ink:#f4f1ff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+/* 讓頁面撐滿整個螢幕高度 */
+html,body{height:100%}
+/* 頁面基本樣式：夜空底色、不捲動、禁止選字與觸控手勢 */
+body{margin:0;background:var(--bg);color:var(--ink);overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;font-family:-apple-system,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif}
+/* 兩張畫布固定在左上角（極光畫布、粒子畫布） */
+canvas{position:fixed;left:0;top:0}
+/* 信封下方的提示文字，會呼吸閃爍 */
+#hint{position:fixed;left:0;right:0;text-align:center;font-size:14px;letter-spacing:.35em;color:var(--gold);opacity:.85;animation:pulse 2.4s ease-in-out infinite;transition:opacity .6s;pointer-events:none}
+/* 提示文字閃爍的動畫 */
+@keyframes pulse{50%{opacity:.3}}
+/* 樹出現後提示文字完全隱藏 */
+#hint.off{animation:none;opacity:0}
+/* 信封上方收信人文字的樣式 */
+#to{position:fixed;left:0;right:0;text-align:center;font:600 22px/1 "Noto Serif TC","Songti TC","PMingLiU",serif;letter-spacing:.3em;color:var(--gold);text-shadow:0 0 14px rgba(255,214,120,.55);transition:opacity .8s;pointer-events:none}
+/* 樹出現後收信人文字淡出 */
+#to.off{opacity:0}
+/* 左上角祝福信按鈕 ✉ 的樣式，一開始隱藏 */
+#wishBtn{position:fixed;left:14px;top:calc(14px + env(safe-area-inset-top,0px));width:38px;height:38px;border-radius:50%;border:1px solid rgba(255,233,168,.4);background:rgba(10,20,40,.45);color:var(--gold);font-size:17px;opacity:0;pointer-events:none;transition:opacity .8s;backdrop-filter:blur(6px)}
+/* 按鈕顯示後有發光呼吸效果 */
+#wishBtn.on{opacity:1;pointer-events:auto;animation:glow 2.6s ease-in-out infinite}
+/* 發光動畫：陰影大小變化 */
+@keyframes glow{50%{box-shadow:0 0 14px rgba(255,214,120,.7)}}
+/* 祝福信的暗色遮罩層，一開始透明且不可點 */
+#letter{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(3,8,18,.74);backdrop-filter:blur(5px);opacity:0;pointer-events:none;transition:opacity .9s}
+/* 打開信時遮罩淡入 */
+#letter.on{opacity:1;pointer-events:auto}
+/* 信紙樣式：寬度、邊框、背景漸層、字體 */
+.paper{width:calc(100% - 48px);max-width:340px;max-height:78%;overflow-y:auto;touch-action:pan-y;box-sizing:border-box;padding:30px 26px 26px;border:1px solid rgba(255,233,168,.35);border-radius:18px;background:linear-gradient(160deg,rgba(22,36,64,.88),rgba(12,20,40,.92));box-shadow:0 0 40px rgba(255,214,120,.12);font:400 16px/2 "Noto Serif TC","Songti TC","PMingLiU",serif;letter-spacing:.06em;color:#eef2ff}
+/* 信裡每一段文字一開始都是透明的 */
+.paper p{margin:0 0 14px;opacity:0;transform:translateY(10px)}
+/* 打開信時，文字與按鈕逐一浮現 */
+#letter.on .paper p,#letter.on .paper button{animation:up 1.1s forwards}
+/* 浮現動畫：變不透明並回到原位 */
+@keyframes up{to{opacity:1;transform:none}}
+/* 第一段（收信人）延遲 0.4 秒出現 */
+#letter.on .paper p:nth-child(1){animation-delay:.4s}
+/* 第二段延遲 1.3 秒出現 */
+#letter.on .paper p:nth-child(2){animation-delay:1.3s}
+/* 第三段（祝福內文）延遲 2.8 秒出現 */
+#letter.on .paper p:nth-child(3){animation-delay:2.8s}
+/* 第四段（）延遲 6 秒出現 */
+#letter.on .paper p:nth-child(4){animation-delay:6s}
+/* 第五段（）延遲 7.4 秒出現 */
+#letter.on .paper p:nth-child(5){animation-delay:7.4s}
+/* 第六段（）延遲 8.8 秒出現 */
+#letter.on .paper p:nth-child(6){animation-delay:8.8s}
+/* 關閉按鈕延遲 10 秒出現 */
+#letter.on .paper button{animation-delay:10s}
+/* 收信人稱呼的金色字樣式 */
+.paper .nm{color:var(--gold);font-size:18px;letter-spacing:.2em}
+/* 落款「」：置中、金色、發光 */
+.paper .sign{text-align:center;padding-left:.2em;color:var(--gold);font-size:20px;letter-spacing:.2em;text-shadow:0 0 12px rgba(255,214,120,.6);margin:8px 0 18px}
+/* 關閉按鈕 ✕：圓形、金色邊框 */
+.paper button{display:block;margin:0 auto;width:38px;height:38px;padding:0;border-radius:50%;border:1px solid rgba(255,233,168,.45);background:none;color:var(--gold);font-size:15px;letter-spacing:0;line-height:1;opacity:0;transform:translateY(10px)}
+/* 右上角重播按鈕 ↻ 的樣式，一開始隱藏 */
+#replay{position:fixed;right:14px;top:calc(14px + env(safe-area-inset-top,0px));width:38px;height:38px;border-radius:50%;border:1px solid rgba(255,233,168,.4);background:rgba(10,20,40,.45);color:var(--gold);font-size:18px;opacity:0;pointer-events:none;transition:opacity .8s;backdrop-filter:blur(6px)}
+/* 重播按鈕顯示時的樣式 */
+#replay.on{opacity:1;pointer-events:auto}
+/* 底部區塊（Merry Christmas 與天數）樣式，一開始透明 */
+#foot{position:fixed;left:0;right:0;bottom:0;padding:0 12px calc(16px + env(safe-area-inset-bottom,0px));text-align:center;opacity:0;transform:translateY(24px);transition:opacity 1.4s,transform 1.4s;pointer-events:none}
+/* 底部區塊顯示時淡入並回到原位 */
+#foot.on{opacity:1;transform:none}
+/* Merry Christmas 的舊樣式（會被後面的樣式覆蓋） */
+#mc{margin:0;font:italic 700 clamp(34px,11vw,58px)/1.1 "Snell Roundhand","Apple Chancery","Brush Script MT",Georgia,serif;color:var(--gold);white-space:nowrap}
+/* 每個字母跳動的舊樣式（已被覆蓋停用） */
+#mc span{display:inline-block;animation:wave 2.6s ease-in-out infinite;animation-delay:calc(var(--i)*.11s);text-shadow:0 0 12px rgba(255,214,120,.75),0 0 30px rgba(120,255,200,.35)}
+/* 空白字元的寬度 */
+#mc span.sp{width:.28em}
+/* 字母跳動的舊動畫（已停用） */
+@keyframes wave{0%,100%{transform:translateY(0) rotate(0);color:#ffe9a8}25%{transform:translateY(-9px) rotate(-3deg);color:#fff}50%{color:#bff7e0}75%{transform:translateY(3px) rotate(2deg);color:#ffd2d8}}
+/* 最上方「2026」金色漸層字的樣式，一開始透明 */
+#yr{position:fixed;left:0;right:0;top:calc(26px + env(safe-area-inset-top,0px));text-align:center;font:600 28px/1 Georgia,"Noto Serif TC",serif;letter-spacing:.45em;padding-left:.45em;background:linear-gradient(100deg,#a87a30 0%,#f3d78e 14%,#fffbe6 26%,#e6bf62 40%,#a87a30 55%,#f3d78e 70%,#fff3c4 82%,#a87a30 100%);background-size:240% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;filter:drop-shadow(0 1px 0 rgba(70,40,5,.85)) drop-shadow(0 0 14px rgba(255,214,120,.4));opacity:0;transition:opacity 1.6s;pointer-events:none;animation:sheen 7s linear infinite}
+/* 底部區塊出現時，2026 同時淡入 */
+#foot.on ~ #yr{opacity:1}
+/* 相識天數文字樣式 */
+#days{margin:8px 0 0;font-size:15px;letter-spacing:.12em;color:#dfe8ff}
+/* Merry Christmas 現行樣式：草寫字體、金色漸層、陰影、光澤動畫 */
+#mc{display:block;margin:0;font:400 clamp(40px,12.5vw,70px)/1.2 "Great Vibes","Snell Roundhand","Apple Chancery","Brush Script MT",cursive;white-space:nowrap;background:linear-gradient(100deg,#a87a30 0%,#f3d78e 14%,#fffbe6 26%,#e6bf62 40%,#a87a30 55%,#f3d78e 70%,#fff3c4 82%,#a87a30 100%);background-size:240% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent;filter:drop-shadow(0 1px 0 rgba(70,40,5,.85)) drop-shadow(0 0 14px rgba(255,214,120,.4));animation:sheen 7s linear infinite}
+/* 金色光澤橫向掃過的動畫 */
+@keyframes sheen{to{background-position:-240% 0}}
+/* 取消字母逐個跳動，整串字一起顯示 */
+#mc span{display:inline;animation:none;text-shadow:none}
+/* 天數數字的樣式 */
+#days b{font-size:26px;color:var(--gold);font-weight:600;letter-spacing:.04em;margin:0 4px;text-shadow:0 0 14px rgba(255,214,120,.6)}
+/* 日期小字（2021.9.01—FOREVER）的樣式 */
+#days small{display:block;margin-top:3px;font-size:12px;letter-spacing:.18em;opacity:.65}
+<!-- 樣式結束 -->
+</style>
+<!-- 頭部結束 -->
+</head>
+<!-- 頁面內容開始 -->
+<body>
+<!-- 兩張畫布：sky 畫極光背景，fx 畫粒子 -->
+<canvas id="sky"></canvas><canvas id="fx"></canvas>
+<!-- 信封下方的提示文字，可直接改字 -->
+<div id="hint"></div>
+<!-- 重播按鈕 -->
+<button id="replay" aria-label="重播">↻</button>
+<!-- 信封上方的收信人，可直接改字 -->
+<div id="to">給寶寶</div>
+<!-- 祝福信按鈕 -->
+<button id="wishBtn" aria-label="祝福">✉</button>
+<!-- 祝福信內容（稱呼、祝福語、落款、關閉鈕），要改祝福語就改這一行 -->
+<div id="letter"><div class="paper"><p class="nm">給寶寶</p><p>時間過得真快，轉眼又是一個聖誕節<br>不知不覺就快認識2000天了</p><p>雖然每天都有視訊，但還是好想妳</p><p>和妳在一起的每一天我是真的很開心</p><p>妳跟兒子都要顧好身體！每天都要開開心心等我回去唷！</p><p class="sign">聖誕快樂！愛妳</p><button id="closeL" aria-label="關上">✕</button></div></div>
+<!-- 底部區塊：Merry Christmas 標題與相識天數文字 -->
+<div id="foot"><h1 id="mc"></h1><p id="days">我們相識的第<b id="n">0</b>天<small id="ymd"></small></p></div>
+<!-- 最上方的年份，可改成其他年份 -->
+<div id="yr">2026</div>
+<!-- 以下是程式 JavaScript -->
+<script>
+// 取得兩張畫布與繪圖工具：sky 是背景，fx 是粒子
+const sky=document.getElementById('sky'),fx=document.getElementById('fx'),sc=sky.getContext('2d'),c=fx.getContext('2d');
+// 取得頁面元素：提示、收信人、祝福按鈕、信紙、底部區塊、重播按鈕
+const hint=document.getElementById('hint'),toEl=document.getElementById('to'),wishBtn=document.getElementById('wishBtn'),letter=document.getElementById('letter'),foot=document.getElementById('foot'),rep=document.getElementById('replay');
+// 常數：F 透視距離、TAU 一整圈、rnd 亂數
+const F=900,TAU=Math.PI*2,rnd=Math.random;
+// 全域狀態：畫面尺寸、樹的大小、粒子陣列、目前模式（env 信封 或 tree 樹）、旋轉角度、飄雪與星星
+let W,H,DPR,cx,baseY,TH,R,K,ew,eh,ecy,P=[],mode='env',ang=0,vel=.3,T=0,aur=.35,sparks=[],snow=[],stars=[];
+// 手指或滑鼠的狀態
+const ptr={x:-999,y:-999,on:false,down:false,sx:0,sy:0,t:0,moved:0};
+// 存放所有發光圓點貼圖的地方
+const sprites={};
+// mk 函式（開頭）：畫出一種顏色的發光圓點貼圖
+function mk(n,r,g,b,core){const s=64,k=document.createElement('canvas');k.width=k.height=s;const x=k.getContext('2d'),q=x.createRadialGradient(32,32,0,32,32,32),m=v=>Math.round(v+(255-v)*core);
+// 設定貼圖的顏色漸層：中心亮、往外變透明
+q.addColorStop(0,`rgb(${m(r)},${m(g)},${m(b)})`);q.addColorStop(.2,`rgba(${r},${g},${b},.9)`);q.addColorStop(.5,`rgba(${r},${g},${b},.25)`);q.addColorStop(1,`rgba(${r},${g},${b},0)`);x.fillStyle=q;x.fillRect(0,0,s,s);sprites[n]=k}
+// 定義所有顏色：名稱、紅綠藍、中心亮度，並自動多做一份 d_ 開頭的飽和版本
+[['g1',20,130,85,.2],['g2',40,185,115,.25],['g3',110,230,170,.35],['teal',60,200,200,.3],['gold',255,206,100,.85],['white',225,238,255,.9],['red',255,60,75,.7],['blue',80,150,255,.7],['pink',255,140,200,.7],['brown',150,98,58,.3],['cream',255,236,200,.8],['green',30,200,120,.6],['purple',180,110,255,.7],['orange',255,150,60,.7],['cyan',90,230,255,.7],['silver',205,215,230,.85],['rose',236,206,148,.6],['roseL',255,244,218,.85],['roseD',198,163,104,.4]].forEach(a=>{mk(...a);mk('d_'+a[0],a[1],a[2],a[3],.1)});
+// 畫雪花結晶貼圖（開頭）
+{const k=document.createElement('canvas');k.width=k.height=64;const x=k.getContext('2d');x.translate(32,32);x.strokeStyle='#fff';x.lineCap='round';x.shadowColor='rgba(200,230,255,.9)';x.shadowBlur=4;
+  // 畫六個分叉與每支上的小枝
+  for(let i=0;i<6;i++){x.save();x.rotate(i*Math.PI/3);x.lineWidth=2.4;x.beginPath();x.moveTo(0,0);x.lineTo(0,-26);x.stroke();x.lineWidth=1.8;for(const b of[10,18]){x.beginPath();x.moveTo(0,-b);x.lineTo(-6,-b-6);x.moveTo(0,-b);x.lineTo(6,-b-6);x.stroke()}x.restore()}
+  // 存成 flake 貼圖
+  sprites.flake=k}
+// 建立 18 階金色漸層貼圖，彩帶用，要改彩帶顏色改 S 裡的三個 RGB
+for(let i=0;i<18;i++){const S=[[196,150,66],[238,190,86],[255,228,150],[196,150,66]],f=i/18*3,a=S[Math.floor(f)],b=S[Math.floor(f)+1],u=f%1,c3=[0,1,2].map(j=>Math.round(a[j]+(b[j]-a[j])*u));mk('rb'+i,c3[0],c3[1],c3[2],.6);mk('rbL'+i,...c3.map(v=>Math.round(v+(255-v)*.4)),.85)}
+// 計算樹在高度 h 處的半徑，決定五層樹裙的形狀
+function radiusAt(h){const u=h*5,f=u-Math.floor(u);return R*(1-h*.96)*(.6+.4*(1-f))}
+// 彩帶專用的半徑，樹裙交界處會平滑過渡
+function rRib(h){const u=h*5,f=u-Math.floor(u),s=f/.1,k=f<.1?.6+.36*s*s*(3-2*s):.6+.4*(1-f);return R*(1-h*.96)*k}
+// 依螢幕大小計算樹與信封的位置、大小
+function layout(){cx=W/2;baseY=H*.79;TH=Math.min(H*.58,W*1.2);R=Math.min(W*.37,TH*.36);K=Math.max(.7,Math.min(1.4,TH/520));ew=Math.min(W*.66,380);eh=ew*.64;ecy=H*.44;hint.style.top=(ecy+eh/2+40)+'px';toEl.style.top=(ecy-eh/2-54)+'px'}
+// build 函式（開頭）：建立所有粒子
+function build(){
+  // add：新增一顆粒子，記錄類型、位置、大小、顏色、透明度
+  P=[];const add=(type,x,y,z,sz,st,o)=>{const p=Object.assign({type,tx:x,ty:y,tz:z,sz,st,ph:rnd()*TAU,x:0,y:0,z:0,ox:0,oy:0,mv:false,mix:mode=='tree'?1:0,a:1},o||{});P.push(p);return p};
+// 樹葉：1000 顆散在樹身內的粒子
+for(let i=0;i<1000;i++){const h=1-Math.sqrt(rnd()),a=rnd()*TAU,r=radiusAt(h)*(.7+.3*Math.sqrt(rnd())),q=rnd();
+    // 樹葉顏色比例（深綠、淺綠、青、白，加上粉藍紫橘的點綴）
+    add(0,Math.cos(a)*r,TH*(.1+.9*h),Math.sin(a)*r,2.6+rnd()*1.6,q<.45?'g2':q<.7?'g1':q<.84?'g3':q<.89?'teal':q<.92?'white':q<.94?'pink':q<.96?'blue':q<.98?'purple':'orange',{a:.7})}
+// 彩帶：一條金色螺旋，300 顆粒子，繞樹 5 圈，要改粗細或疏密改這裡
+for(let s=0;s<1;s++)for(let i=0;i<300;i++){const t=i/300,h=t*.9+.05,a=t*TAU*5,r=rRib(h)*.93,w=(i%2?1.4:-1.4)*K,y=TH*(.1+.9*h)+w+Math.sin(t*TAU*20)*1.2*K;add(6,Math.cos(a)*r,y,Math.sin(a)*r,3.4,(((i>>3)%2?'rbL':'rb')+(Math.floor(((t*8)%1)*18)%18)),{a:.7,hs:t,ha:a,hy0:TH*(.1+.9*h)});if(i%3==0)add(6,Math.cos(a)*r,y,Math.sin(a)*r,12,'gold',{a:.2,hs:t,ha:a,hy0:TH*(.1+.9*h)})}
+// 金白色閃爍小燈串，150 顆
+for(let i=0;i<150;i++){const t=i/150,h=t*.9+.05,a=t*TAU*5+.4,r=rRib(h)*.97+2;add(1,Math.cos(a)*r,TH*(.1+.9*h),Math.sin(a)*r,7,i%3?'gold':'white',{hs:t,ha:a,hy0:TH*(.1+.9*h)})}
+// 五層樹裙（開頭）：算出每層的底寬、頂寬、高度
+for(let k=0;k<5;k++){const h0=k/5,h1=(k+1)/5,rb=radiusAt(h0+.0001)*1.02,rt=R*(1-h1*.96)*.6,yb=TH*(.1+.9*h0),yt=TH*(.1+.9*h1)+TH*.015;
+    // pt：取得樹裙表面某個位置的座標
+    const pt=(a,d,j)=>{const r=rt+(rb-rt)*d,y=yt+(yb-yt)*Math.pow(d,.85)-TH*.02*Math.pow(d,4);return[Math.cos(a)*r+(rnd()-.5)*j,y+(rnd()-.5)*j,Math.sin(a)*r+(rnd()-.5)*j]};
+    // 樹裙的枝條：14 條枝，每條 14 顆粒子
+    for(let j=0;j<14;j++){const a=j/14*TAU+(k%2)*.22;for(let n=0;n<14;n++){const d=(n+rnd())/14,q=pt(a,d,3*K),t=rnd();add(0,q[0],q[1],q[2],3+d*1.4,t<.5?'g2':t<.8?'g3':'g1',{a:.9})}}
+    // 樹裙下緣的亮邊，80 顆
+    for(let j=0;j<80;j++){const a=rnd()*TAU,q=pt(a,1,2*K),t=rnd();add(0,q[0],q[1],q[2],3.4,t<.55?'g3':t<.85?'white':'gold',{a:.95})}
+    // 樹裙積雪：24 堆，每堆數顆大小不一的粒子，要改雪量改 24 與粒子大小
+    for(let j=0;j<24;j++){const a0=rnd()*TAU,d0=.45+.55*rnd(),cn=5+((rnd()*3)|0);for(let n=0;n<cn;n++){const a=a0+(rnd()-.5)*.32,d=Math.min(1,Math.max(.25,d0+(rnd()-.5)*.16)),q=pt(a,d,2*K);add(0,q[0],q[1]+(2+rnd()*3)*K,q[2],4.5+rnd()*4,rnd()<.75?'white':'cream',{a:.55+rnd()*.4})}}}
+// ori：把平面座標轉成貼在樹表面的立體座標
+const ori=(a,r,y)=>(u,v,w)=>[Math.cos(a)*(r+w)-Math.sin(a)*u,y+v,Math.sin(a)*(r+w)+Math.cos(a)*u];
+// 紅色蝴蝶結（6 個，開頭）
+for(let i=0;i<6;i++){const h=.16+.7*((i*.382+.1)%1),a=i*1.047+.4,r=radiusAt(h)+3,y=TH*(.1+.9*h),o=ori(a,r,y);
+    // 蝴蝶結左右兩個環的畫法
+    const lobe=sg=>{for(let j=0;j<13;j++){const t=rnd()*TAU,d=Math.sqrt(rnd()),q=o(sg*(8*K+Math.cos(t)*d*7*K),Math.sin(t)*d*5*K,2);add(7,q[0],q[1],q[2],4.2,rnd()<.2?'pink':'red',{a:.95})}};
+    // 畫出左右兩環
+    lobe(1);lobe(-1);
+    // 蝴蝶結中間的金色結
+    for(let j=0;j<5;j++){const q=o((rnd()-.5)*3*K,(rnd()-.5)*3*K,3);add(7,q[0],q[1],q[2],4.2,'gold',{a:1})}
+    // 蝴蝶結的兩條緞帶尾巴
+    for(let s=-1;s<=1;s+=2)for(let j=0;j<5;j++){const q=o(s*(3+j*1.6)*K,-(4+j*3)*K,2);add(7,q[0],q[1],q[2],3.6,'red',{a:.95})}}
+// 紅白拐杖糖（7 根，開頭）
+for(let i=0;i<7;i++){const h=.18+.66*((i*.618+.3)%1),a=i*.9+1.1,r=radiusAt(h)+3,y=TH*(.1+.9*h)+4,o=ori(a,r,y),L=24*K,rho=6*K;
+    // 拐杖糖的直桿，紅白相間
+    for(let j=0;j<14;j++){const q=o(0,-L*j/13,2);add(7,q[0],q[1],q[2],4.2,(j>>1)%2?'white':'red',{a:1})}
+    // 拐杖糖上方的彎鉤
+    for(let j=0;j<9;j++){const f=Math.PI*(1-j/8),q=o(rho+rho*Math.cos(f),rho*Math.sin(f),2);add(7,q[0],q[1],q[2],4.2,(j>>1)%2?'white':'red',{a:1})}}
+  // 彩球與鈴鐺的顏色清單，要增減顏色改這裡
+  const bc=['red','blue','purple','pink','cyan','orange'],bl=['gold','cream','red','white','cyan'];
+  // hang：決定彩球與鈴鐺掛在樹上的位置
+  const hang=(i,ph)=>{const h=.2+.62*((i*.618+ph)%1),a=i*2.4+ph*5,rho=7*K,rr=radiusAt(h)+rho*.9;return{y:TH*(.1+.9*h)-rho,x:Math.cos(a)*rr,z:Math.sin(a)*rr,rho}};
+  // 彩球（開頭，數量等於顏色清單長度）
+  for(let i=0;i<bc.length;i++){const g=hang(i,.17),st=bc[i],rr=g.rho;
+    // 彩球的三圈輪廓線
+    for(let j=0;j<12;j++){const t=j/12*TAU,cs=Math.cos(t)*rr,sn=Math.sin(t)*rr;add(7,g.x+cs,g.y+sn,g.z,3,st,{a:1});add(7,g.x+cs,g.y,g.z+sn,3,st,{a:1});add(7,g.x,g.y+cs,g.z+sn,3,st,{a:1})}
+    // 彩球表面的填充點
+    for(let j=0;j<16;j++){const u=rnd()*TAU,v=Math.acos(2*rnd()-1);add(7,g.x+Math.sin(v)*Math.cos(u)*rr,g.y+Math.cos(v)*rr,g.z+Math.sin(v)*Math.sin(u)*rr,3.4,st,{a:.45})}
+    // 彩球頂端的金色小蓋子
+    for(let j=0;j<4;j++)add(7,g.x+(rnd()-.5)*3,g.y+rr+1+j*1.5,g.z+(rnd()-.5)*3,3,'gold',{a:1});
+    // 彩球的白色高光點
+    add(7,g.x-rr*.35,g.y+rr*.4,g.z-rr*.7,2.4,'white',{a:1})}
+  // 鈴鐺（開頭）：算出鐘形的大小
+  for(let i=0;i<bl.length;i++){const g=hang(i,.55),st=bl[i],rr=g.rho*1.05,bh=rr*1.6,top=g.y+bh*.5,rad=v=>rr*(.3+.7*Math.pow(v,1.7));
+    // 鈴鐺的四道橫圈輪廓
+    for(const v of[0,.35,.7,1]){const nn=v==1?12:10;for(let j=0;j<nn;j++){const t=j/nn*TAU;add(7,g.x+Math.cos(t)*rad(v),top-bh*v,g.z+Math.sin(t)*rad(v),3,st,{a:1})}}
+    // 鈴鐺的四條直線輪廓
+    for(let m=0;m<4;m++){const t=m*TAU/4+.4;for(let q=1;q<=5;q++){const v=q/6;add(7,g.x+Math.cos(t)*rad(v),top-bh*v,g.z+Math.sin(t)*rad(v),2.8,st,{a:.9})}}
+    // 鈴鐺底下的金色鈴舌
+    for(let j=0;j<3;j++)add(7,g.x,top-bh-rr*.15-j*1.5,g.z,3,'gold',{a:1});
+    // 鈴鐺頂端的金色掛環
+    for(let j=0;j<3;j++)add(7,g.x,top+2+j*1.6,g.z,3,'gold',{a:1})}
+  // 彩色小燈的顏色清單
+  const lc=['red','blue','pink','purple','cyan','orange','green','gold','white'];
+  // 彩色小燈：260 顆，散在樹上
+  for(let i=0;i<260;i++){const h=1-Math.sqrt(rnd()),a=rnd()*TAU,r=radiusAt(h)*1.02+2;add(1,Math.cos(a)*r,TH*(.1+.9*h),Math.sin(a)*r,5.2,lc[i%9],{a:.95})}
+// 光點彩球的顏色清單
+const cols=lc.slice(0,7);
+  // 光點彩球（30 顆，開頭）
+  for(let i=0;i<30;i++){const h=.1+.78*((i*.618)%1),a=i*2.399,r=radiusAt(h)+2,y=TH*(.1+.9*h)-4,st=cols[i%7],gx=Math.cos(a)*r,gz=Math.sin(a)*r;
+    // 光點彩球本體與周圍的小點
+    add(2,gx,y,gz,8,st,{a:.7});for(let j=0;j<5;j++)add(2,gx+(rnd()-.5)*9*K,y+(rnd()-.5)*9*K,gz+(rnd()-.5)*9*K,4.5,st,{ph:P[P.length-1-j].ph})}
+// 樹頂星星：計算大小與五角星的十個頂點
+const sy=TH+20*K,sr=26*K,v=k=>{const a=k*Math.PI/5-Math.PI/2,r=k%2?sr*.42:sr;return[Math.cos(a)*r,-Math.sin(a)*r]};
+  // 星星切面：300 顆粒子填滿星形
+  for(let i=0;i<300;i++){const k=(rnd()*10)|0,A=v(k),B=v(k+1);let u=rnd(),w=rnd();if(u+w>1){u=1-u;w=1-w}
+    // 切面顏色深淺交替，產生立體感
+    add(3,A[0]*u+B[0]*w,sy+A[1]*u+B[1]*w,(rnd()-.5)*3,5.5,k%2?'gold':(rnd()<.6?'cream':'white'))}
+  // 星星的白色亮邊
+  for(let k=0;k<10;k++){const A=v(k),B=v(k+1);for(let j=0;j<16;j++){const t=j/16;add(3,A[0]+(B[0]-A[0])*t,sy+A[1]+(B[1]-A[1])*t,2,4.2,'white',{a:1})}}
+  // 星星往四個方向的十字光芒
+  for(let k=0;k<4;k++){const dx=k%2?0:1,dy=k%2?1:0,sg=k<2?1:-1;for(let j=0;j<26;j++){const d=sr*(.3+j/26*2.1);add(3,dx*d*sg,sy+dy*d*sg,2,3.2-j*.08,'cream',{a:.9-j*.025})}}
+  // 星星周圍的光暈與小星點
+  for(let i=0;i<6;i++)add(3,0,sy,0,30+i*9,i%2?'gold':'cream',{a:.2,ph:i});for(let i=0;i<14;i++){const a=rnd()*TAU,d=sr*(1.1+rnd()*1.4);add(3,Math.cos(a)*d,sy+Math.sin(a)*d,0,3,'white',{a:.8})}
+// 禮物盒清單：位置 x、位置 z、大小、顏色，要增減禮物改這一行
+[[-.62,.55,.27,'red'],[.6,.5,.21,'blue'],[.06,.8,.17,'green'],[-.92,.18,.2,'purple'],[.95,.12,.17,'pink'],[-.42,.92,.15,'orange'],[.4,.94,.18,'cyan'],[.2,-.9,.21,'red'],[-.6,-.7,.17,'blue']].forEach(([gx,gz,bs,st])=>{const w=bs*R,hh=w*.8;
+    // 禮物盒的盒面粒子（開頭）：隨機選一個面
+    for(let i=0;i<60;i++){const f=(rnd()*5)|0;let x=(rnd()-.5)*w,z=(rnd()-.5)*w,y=rnd()*hh;
+      // 決定粒子貼在哪個面
+      if(f==0)y=hh;else if(f==1)z=-w/2;else if(f==2)z=w/2;else if(f==3)x=-w/2;else x=w/2;
+      // 盒面粒子的顏色（緞帶處為金色），半透明
+      add(4,gx*R+x,y,gz*R+z,3,(Math.abs(x)<w*.1||(f==0&&Math.abs(z)<w*.1))?'gold':st,{a:.55})}
+    // 禮物盒的十二條邊與畫直線的輔助函式 E
+    const X=gx*R,Z=gz*R,h2=w/2,E=(x1,y1,z1,x2,y2,z2,n,c2,s2)=>{for(let j=0;j<=n;j++){const t=j/n;add(4,X+x1+(x2-x1)*t,y1+(y2-y1)*t,Z+z1+(z2-z1)*t,s2,c2,{a:1})}};
+    // 四條直立的邊
+    for(const sx of[-h2,h2])for(const sz of[-h2,h2])E(sx,0,sz,sx,hh,sz,6,st,2.8);
+    // 上下兩面的邊（頂面白色、底面同盒色）
+    for(const yy of[0,hh]){const c2=yy?'white':st;E(-h2,yy,-h2,h2,yy,-h2,6,c2,2.8);E(-h2,yy,h2,h2,yy,h2,6,c2,2.8);E(-h2,yy,-h2,-h2,yy,h2,6,c2,2.8);E(h2,yy,-h2,h2,yy,h2,6,c2,2.8)}
+    // 金色緞帶：頂面十字與四個側面
+    E(-h2,hh,0,h2,hh,0,7,'gold',3.4);E(0,hh,-h2,0,hh,h2,7,'gold',3.4);E(0,0,h2,0,hh,h2,5,'gold',3.4);E(0,0,-h2,0,hh,-h2,5,'gold',3.4);E(h2,0,0,h2,hh,0,5,'gold',3.4);E(-h2,0,0,-h2,hh,0,5,'gold',3.4);
+    // 禮物盒上的雙環蝴蝶結
+    for(const s of[-1,1])for(let j=0;j<8;j++){const t=j/8*TAU;add(4,X+s*w*.13+Math.cos(t)*w*.1,hh+w*.1+Math.sin(t)*w*.07,Z+(rnd()-.5)*2,3.2,'gold',{a:1})}
+    // 蝴蝶結中間的結
+    add(4,X,hh+w*.07,Z,5,'gold',{a:1});
+    // 禮物盒頂面的積雪，並結束禮物迴圈
+    for(let j=0;j<10;j++)add(4,X+(rnd()-.5)*w*.9,hh+1.5,Z+(rnd()-.5)*w*.9,3.2,'white',{a:.8})});
+// 樹幹：90 顆棕色粒子
+for(let i=0;i<90;i++){const a=rnd()*TAU,r=R*.07*Math.sqrt(rnd());add(5,Math.cos(a)*r,rnd()*TH*.11,Math.sin(a)*r,4,'brown',{a:.8})}
+// 樹根周圍的雪地：100 顆白色粒子
+for(let i=0;i<100;i++){const a=rnd()*TAU,r=R*(.25+Math.sqrt(rnd())*.95);add(5,Math.cos(a)*r,rnd()*7*K*(1-r/(R*1.3)),Math.sin(a)*r*.9,5,'white',{a:.5})}
+// 信封座標：取得半寬半高，sg 是在兩點之間隨機取一點
+const hw=ew/2,hh=eh/2,sg=(a,b,c2,d)=>{const t=rnd();return[a+(c2-a)*t,b+(d-b)*t]};
+  // 為每個粒子分配它在信封上的位置（開頭）
+  P.forEach(p=>{const r=rnd();let x,y,s='gold',es=2.6+rnd()*1.6;
+    // 信封外框（30% 的粒子）
+    if(r<.3){const e=(rnd()*4)|0;[x,y]=e==0?sg(-hw,-hh,hw,-hh):e==1?sg(hw,-hh,hw,hh):e==2?sg(-hw,hh,hw,hh):sg(-hw,-hh,-hw,hh)}
+    // 信封蓋上方兩條斜線（22%）
+    else if(r<.52){[x,y]=rnd()<.5?sg(-hw,-hh,-hw*.2,-hh*.08):sg(hw,-hh,hw*.2,-hh*.08)}
+    // 信封下方兩條斜線（10%）
+    else if(r<.62){[x,y]=rnd()<.5?sg(-hw,hh,-hw*.18,hh*.09):sg(hw,hh,hw*.18,hh*.09)}
+    // 愛心火漆印章（20%）
+    else if(r<.82){const t=rnd()*TAU,e=rnd()<.55,f=e?1:Math.sqrt(rnd())*.92,k2=ew*.0062,X=16*Math.pow(Math.sin(t),3)*f,Y=(13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t))*f;x=X*k2;y=hh*.15-(Y+2.5)*k2;s=e?'d_pink':'d_red';es=e?2.4:2.8}
+    // 其餘 18% 分配到外框與上方斜線，信封內部不填滿
+    else{if(rnd()<.5){const e=(rnd()*4)|0;[x,y]=e==0?sg(-hw,-hh,hw,-hh):e==1?sg(hw,-hh,hw,hh):e==2?sg(-hw,hh,hw,hh):sg(-hw,-hh,-hw,hh)}else{[x,y]=rnd()<.5?sg(-hw,-hh,-hw*.2,-hh*.08):sg(hw,-hh,hw*.2,-hh*.08)}}
+    // 存下信封位置與深度，p.se 是信封時的顏色
+    p.ex=x;p.ey=baseY-ecy-y;p.ez=(rnd()-.5)*10;p.se=s;p.es=es});
+// build 函式結束
+}
+// resize 函式（開頭）：視窗大小改變時調整畫布
+function resize(){DPR=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;for(const k of[sky,fx]){k.width=W*DPR;k.height=H*DPR;k.style.width=W+'px';k.style.height=H+'px'}
+  // 設定畫布縮放、重算尺寸並重建粒子
+  sc.setTransform(DPR,0,0,DPR,0,0);c.setTransform(DPR,0,0,DPR,0,0);layout();build();buildText();samp=[];
+  // 產生 120 顆背景星星
+  stars=Array.from({length:120},()=>({x:rnd(),y:rnd()*.6,r:rnd()*1.2+.3,p:rnd()*TAU}));
+  // 產生 90 片飄雪（22% 是結晶雪花，r 是大小）
+  snow=Array.from({length:90},()=>({x:rnd()*W,y:rnd()*H,r:1+rnd()*3,v:18+rnd()*34,p:rnd()*TAU,k:rnd()<.22}))}
+// 暫存粒子目標座標的變數
+let tx_,ty_,tz_;
+// targ：計算粒子在樹模式的目標位置（隨角度旋轉；星星永遠正面；禮物反向旋轉）
+function targ(p){if(mode=='tree'){const aa=p.type==3||p.type==8?0:p.type==4?-ang:ang,co=Math.cos(aa),si=Math.sin(aa);tx_=p.tx*co+p.tz*si;tz_=-p.tx*si+p.tz*co;ty_=p.ty+(p.type==0?Math.sin(T*1.3+p.ph)*1.6:0)}
+  // 信封模式：輕輕呼吸並上下浮動
+  else{const b=1+.012*Math.sin(T*1.6);tx_=p.ex*b;ty_=p.ey+Math.sin(T*1.3)*6;tz_=p.ez}}
+// ease：緩動函式，先慢後快再慢
+const ease=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+// go 函式（開頭）：切換模式，為每個粒子設定起點與路徑
+function go(m){mode=m;for(const p of P){p.sx=p.x;p.sy=p.y;p.sz0=p.z;p.cx=(rnd()-.5)*W*1.7;p.cy=(rnd()-.25)*H*.9;p.cz=(rnd()-.5)*700;
+  // 設定出發延遲與時間，並呼叫 seq 排開場動畫
+  p.t0=T+(m=='tree'?rnd()*.5+(p.ty/TH)*.9:rnd()*.6);p.dur=2.1+rnd()*.5;p.mv=true;p.late=false}seq(m);
+  // 切到樹：隱藏提示與收信人，7 秒後顯示底部文字、重播鈕、祝福信
+  if(m=='tree'){hint.classList.add('off');toEl.classList.add('off');setTimeout(()=>{foot.classList.add('on');rep.classList.add('on');textOn=true;countUp();wishBtn.classList.add('on');if(!opened)wishT=setTimeout(openLetter,5500)},7000)}
+  // 切回信封：反向隱藏並清除
+  else{foot.classList.remove('on');rep.classList.remove('on');textOn=false;hint.classList.remove('off');toEl.classList.remove('off');wishBtn.classList.remove('on');clearTimeout(wishT);closeLetter()}}
+// countUp 函式（開頭）：計算相識天數，起算日是 2021/9/13（月份從 0 開始，所以 8 是九月）
+function countUp(){const s=new Date(2021,8,01),n=new Date(),t=new Date(n.getFullYear(),n.getMonth(),n.getDate()),d=Math.round((t-s)/864e5);
+  // 計算幾年幾個月幾天（目前沒有顯示出來）
+  let y=n.getFullYear()-2021,m=n.getMonth()-8,dd=n.getDate()-13;if(dd<0){m--;dd+=new Date(n.getFullYear(),n.getMonth(),0).getDate()}if(m<0){y--;m+=12}
+  // 顯示日期小字，要改字改這裡
+  document.getElementById('ymd').textContent='2021.9.01—FOREVER';void '2021.09.01　起　·　'+y+' 年 '+m+' 個月 '+dd+' 天';
+  // 天數數字跳升動畫，約 1.8 秒
+  const el=document.getElementById('n'),t0=performance.now();(function f(now){const k=Math.min(1,(now-t0)/1800);el.textContent=Math.round(d*(1-Math.pow(1-k,3)));if(k<1)requestAnimationFrame(f)})(t0)}
+// 祝福信的計時器，以及是否已經打開過
+let wishT,opened=false;
+// 樹身剪影的狀態與取樣粒子
+let bodyA=0,samp=[];
+// drawBody 函式（開頭）：畫深綠色的樹身剪影，依樹成形的程度決定亮度
+function drawBody(){if(!samp.length)samp=P.filter(p=>p.type==0).filter((_,i)=>i%50==0);let a=0;for(const p of samp)a+=p.mix;a/=samp.length;bodyA=a;if(a<.56)return;
+  // 設定淡入程度（最後乘的 .5 是最終不透明度）與混合模式
+  c.save();c.globalCompositeOperation='source-over';const ga=Math.pow(Math.max(0,(a-.55)/.45),2)*.5;c.globalAlpha=ga;
+  
+  // 逐層畫樹裙的梯形
+  for(let k=0;k<5;k++){const h0=k/5,h1=(k+1)/5,rb=radiusAt(h0+.0001)*.97,rt=R*(1-h1*.96)*.6,yb=baseY-TH*(.1+.9*h0),yt=baseY-(TH*(.1+.9*h1)+TH*.015);
+    // 每層左右暗、中間亮的綠色漸層
+    const g=c.createLinearGradient(cx-rb,0,cx+rb,0);g.addColorStop(0,'#05211a');g.addColorStop(.38,'#127046');g.addColorStop(.62,'#0f5c3d');g.addColorStop(1,'#041a14');
+    // 畫梯形的上邊與右邊
+    c.fillStyle=g;c.beginPath();c.moveTo(cx-rt,yt);c.lineTo(cx+rt,yt);c.lineTo(cx+rb,yb);
+    // 畫鋸齒狀的下緣
+    const n=12;for(let i=1;i<=n;i++)c.lineTo(cx+rb-2*rb*i/n,yb+TH*.025*Math.sin(Math.PI*i/n)+(i%2?6*K:0));
+    // 完成一層樹裙
+    c.closePath();c.fill()}
+  // drawBody 函式結束
+  c.restore()}
+// openLetter：打開祝福信
+function openLetter(){opened=true;letter.classList.add('on')}
+// closeLetter：關閉祝福信
+function closeLetter(){letter.classList.remove('on')}
+// 點 ✉ 開信、點遮罩關信
+wishBtn.addEventListener('click',openLetter);letter.addEventListener('click',closeLetter);
+// 點信紙本身時不關閉
+letter.querySelector('.paper').addEventListener('click',e=>{e.stopPropagation()});
+// 點 ✕ 按鈕關信
+document.getElementById('closeL').addEventListener('click',closeLetter);
+// 開場動畫的狀態：計時器、信封散成的光屑、星星閃光
+let stT=[],dust=[],starFlash=0,flashT=1e9;
+// drawDust：移動並畫出信封散成的光屑
+function drawDust(dt){for(let i=dust.length-1;i>=0;i--){const q=dust[i];q.x+=q.vx*dt;q.y+=q.vy*dt;q.l-=dt*q.k;if(q.l<=0){dust[i]=dust[dust.length-1];dust.pop();continue}c.globalAlpha=q.l*.8;const d=q.z*3.2;c.drawImage(sprites[q.s],q.x-d/2,q.y-d/2,d,d)}c.globalAlpha=1}
+// seq 函式（開頭）：排開場動畫順序
+function seq(m){stT.forEach(clearTimeout);stT=[];dust.length=0;flashT=1e9;if(m!='tree')return;
+  // 準備旋轉角度與星星位置
+  const co=Math.cos(ang),si=Math.sin(ang),y0=TH+20*K,rot=(x,z)=>[x*co+z*si,-x*si+z*co];
+  // 把信封粒子變成往上飄散的光屑
+  for(const p of P){const s=F/(F+p.z);dust.push({x:cx+p.x*s,y:baseY-p.y*s,vx:(rnd()-.5)*50,vy:-30-rnd()*110,l:1,k:.6+rnd()*.6,s:p.se,z:p.es})}
+  // 為每個粒子重設開場參數
+  for(const p of P){p.clk=T;p.late=true;
+    // 彩帶粒子：沿螺旋從樹底往上卷（路徑計算）
+    if(p.hs!=null){const A=u=>{const a=p.ha-(p.hs-u)*TAU*5,h=u*.9+.05,r=rRib(h)*.93;return[Math.cos(a)*r,TH*(.1+.9*h)+p.ty-p.hy0,Math.sin(a)*r]},S=A(0),C=A(p.hs*.5),rs=rot(S[0],S[2]),rc=rot(C[0],C[2]);
+      // 彩帶粒子的起點與出發時間，越高越晚出發
+      p.sx=rs[0];p.sy=S[1];p.sz0=rs[1];p.cx=rc[0];p.cy=C[1];p.cz=rc[1];p.t0=T+.3+p.hs*2.2;p.dur=1.1+rnd()*.3}
+    // 星星粒子：在樹頂一點向外綻開，約 3.4 秒後
+    else if(p.type==3){p.sx=(rnd()-.5)*6;p.sy=y0+(rnd()-.5)*6;p.sz0=0;p.cx=(rnd()-.5)*90*K;p.cy=y0+(rnd()-.5)*90*K;p.cz=(rnd()-.5)*60;p.t0=T+3.4+rnd()*.5;p.dur=1.1+rnd()*.3}
+    // 其他粒子：從星星位置往下灑落成樹，約 4.8 秒後，上面先
+    else{const rt=rot(p.tx*.5+(rnd()-.5)*R*.9,p.tz*.5+(rnd()-.5)*R*.9);p.sx=(rnd()-.5)*8;p.sy=y0;p.sz0=0;p.cx=rt[0];p.cy=(y0+p.ty)/2;p.cz=rt[1];p.t0=T+4.8+(1-p.ty/TH)*1.2+rnd()*.3;p.dur=1.3+rnd()*.5}}
+  // 設定星星閃光時間，並迸出兩次星火
+  flashT=T+4.8;stT.push(setTimeout(()=>burst(cx,baseY-y0),4800),setTimeout(()=>burst(cx,baseY-y0),5600))}
+// 舊的粒子文字狀態（已停用）
+let tp=[],tShow=0,textOn=false;
+// 舊粒子文字的彩虹漸層貼圖（已停用）
+for(let i=0;i<32;i++){const S=[[255,206,100],[255,140,190],[190,140,255],[110,220,255],[130,255,190],[255,206,100]],f=i/32*5,a=S[Math.floor(f)],b=S[Math.ceil(f)],u=f%1,col=[0,1,2].map(j=>Math.round(a[j]+(b[j]-a[j])*u));mk('tx'+i,col[0],col[1],col[2],.55)}
+// buildText：舊的粒子文字（第一行就 return，已停用）
+function buildText(){tp=[];return;const txt='Merry Christmas',oc=document.createElement('canvas'),o=oc.getContext('2d'),fnt=s=>`italic 700 ${s}px 'Snell Roundhand','Apple Chancery','Brush Script MT',Georgia,serif`;let fs=Math.min(60,W*.16);
+  // （舊粒子文字，已停用）
+  o.font=fnt(fs);fs=fs*Math.min(1,W*.86/o.measureText(txt).width);oc.width=W;oc.height=Math.ceil(fs*1.6);o.font=fnt(fs);o.textAlign='center';o.textBaseline='middle';o.fillStyle='#fff';o.fillText(txt,W/2,oc.height/2);
+  // （舊粒子文字，已停用）
+  const d=o.getImageData(0,0,oc.width,oc.height).data,ty=H-foot.offsetHeight-fs*.8-4;
+  // （舊粒子文字，已停用）
+  for(let y=0;y<oc.height;y+=1.5)for(let x=0;x<oc.width;x+=1.5)if(d[(Math.floor(y)*oc.width+Math.floor(x))*4+3]>120)tp.push({hx:x,hy:ty+y-oc.height/2,u:x/W,ph:rnd()*TAU,sx:(rnd()-.5)*W*1.2,sy:(rnd()-.5)*H*.6,ox:0,oy:0})}
+// drawText：舊的粒子文字繪製（已停用）
+function drawText(dt){tShow=Math.max(0,Math.min(1,tShow+(textOn?dt/2.2:-dt/.8)));if(tShow<=0)return;
+  // （舊粒子文字，已停用）
+  for(const p of tp){const k=Math.max(0,Math.min(1,tShow*1.7-p.u*.7)),e=ease(k),w=1-e,x=p.hx+p.sx*w+p.ox,y=p.hy+p.sy*w+p.oy;
+    // （舊粒子文字，已停用）
+    if(ptr.on){const dx=x-ptr.x,dy=y-ptr.y,d2=dx*dx+dy*dy;if(d2<4900&&d2>1){const dd=Math.sqrt(d2),f=(1-dd/70)*4;p.ox+=dx/dd*f;p.oy+=dy/dd*f}}
+    // （舊粒子文字，已停用）
+    p.ox*=.92;p.oy*=.92;c.globalAlpha=Math.min(1,e*(.6+.4*Math.sin(T*3+p.ph)))*.9;
+    // （舊粒子文字，已停用）
+    c.drawImage(sprites['tx'+(Math.floor(((p.u*1.2+T*.07)%1)*32)%32)],x-2.8,y-2.8,5.6,5.6)}c.globalAlpha=1}
+// 把 Merry Christmas 拆成一個個字母放進標題
+'Merry Christmas'.split('').forEach((ch,i)=>{const s=document.createElement('span');s.textContent=ch==' '?'\u00a0':ch;if(ch==' ')s.className='sp';s.style.setProperty('--i',i);document.getElementById('mc').appendChild(s)});
+// 手指按下：記錄起點（點信封會在放開時開信）
+addEventListener('pointerdown',e=>{if(e.target==rep||e.target.closest('#letter,#wishBtn'))return;ptr.on=ptr.down=true;ptr.x=ptr.sx=e.clientX;ptr.y=ptr.sy=e.clientY;ptr.t=performance.now();ptr.moved=0});
+// 手指移動：拖曳時旋轉樹
+addEventListener('pointermove',e=>{if(ptr.down&&mode=='tree'){const dx=e.clientX-ptr.x;ang+=dx*.009;vel=Math.max(-3,Math.min(3,dx*.009/.016))}ptr.moved+=Math.abs(e.clientX-ptr.x)+Math.abs(e.clientY-ptr.y);ptr.x=e.clientX;ptr.y=e.clientY;ptr.on=true});
+// 手指放開：判斷是點擊還是拖曳，點信封開信、點樹撒星火
+addEventListener('pointerup',e=>{if(ptr.down&&ptr.moved<10&&performance.now()-ptr.t<400){if(mode=='env'&&!P.some(p=>p.mv))go('tree');else if(mode=='tree')burst(e.clientX,e.clientY)}ptr.down=false;if(e.pointerType=='touch')ptr.on=false});
+// 重播按鈕：回到信封
+rep.addEventListener('click',()=>go('env'));
+// burst：在指定位置迸出星火
+function burst(x,y){for(let i=0;i<46;i++){const a=rnd()*TAU,v=60+rnd()*160;sparks.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-40,l:1,s:['gold','white','pink','cream'][i&3]})}}
+// 流星的狀態：流星陣列與下一顆出現的時間
+let meteors=[],nextM=2;
+// drawMeteors 函式（開頭）：畫流星
+function drawMeteors(t,dt){
+  // 隨機產生新流星，約每 2 到 5.5 秒一顆
+  if(t>nextM){nextM=t+2+rnd()*3.5;const dir=rnd()<.5?1:-1,a=(20+rnd()*20)*Math.PI/180,v=520+rnd()*380;meteors.push({x:dir>0?rnd()*W*.7:W*.3+rnd()*W*.7,y:rnd()*H*.35,vx:Math.cos(a)*v*dir,vy:Math.sin(a)*v,l:1,len:130+rnd()*120})}
+  // 更新每顆流星位置，飛出畫面就移除
+  for(let i=meteors.length-1;i>=0;i--){const m=meteors[i];m.x+=m.vx*dt;m.y+=m.vy*dt;m.l-=dt*.9;if(m.l<=0||m.y>H*.75||m.x<-50||m.x>W+50){meteors.splice(i,1);continue}
+    // 計算流星尾巴的起點與顏色
+    const sp=Math.hypot(m.vx,m.vy),ux=m.vx/sp,uy=m.vy/sp,tx=m.x-ux*m.len,ty=m.y-uy*m.len,g=sc.createLinearGradient(tx,ty,m.x,m.y);g.addColorStop(0,'rgba(255,255,255,0)');g.addColorStop(1,`rgba(255,246,220,${.9*Math.min(1,m.l*2)})`);
+    // 畫尾巴：寬的淡光加細的亮線
+    sc.globalAlpha=.3;sc.strokeStyle=g;sc.lineWidth=8;sc.lineCap='round';sc.beginPath();sc.moveTo(tx,ty);sc.lineTo(m.x,m.y);sc.stroke();sc.globalAlpha=1;sc.lineWidth=2.8;sc.stroke();
+    // 畫流星頭部的亮點
+    const d=14;sc.globalAlpha=Math.min(1,m.l*2);sc.drawImage(sprites.white,m.x-d,m.y-d,d*2,d*2)}
+  // 流星函式結束
+  sc.globalAlpha=1}
+// frame 函式（開頭）：每一幀的主迴圈，先算時間差
+function frame(ts){const t=ts/1000,dt=Math.min(.05,t-(T||t));T=t;
+  // 控制樹的旋轉速度與慣性
+  if(!ptr.down)vel+=(.28-vel)*Math.min(1,dt*1.2);if(mode=='tree'&&!ptr.down)ang+=vel*dt;else if(mode=='tree')vel*=.9;
+  // 極光亮度漸變，樹出現後變亮
+  aur+=((mode=='tree'?1:.35)-aur)*dt*.8;
+// 畫夜空漸層背景
+let g=sc.createLinearGradient(0,0,0,H);g.addColorStop(0,'#02050d');g.addColorStop(.55,'#071427');g.addColorStop(1,'#10263a');sc.globalCompositeOperation='source-over';sc.fillStyle=g;sc.fillRect(0,0,W,H);
+// 畫閃爍的星星
+sc.globalCompositeOperation='lighter';for(const s of stars){sc.globalAlpha=.35+.5*Math.sin(t*1.5+s.p)**2;sc.fillStyle='#dfe9ff';sc.fillRect(s.x*W,s.y*H,s.r,s.r)}
+  // 畫流星
+  drawMeteors(t,dt);
+// 三層極光（開頭）：每層的色相與高度
+[[150,.22],[172,.3],[285,.4]].forEach(([hu,off],i)=>{for(let x=0;x<W+6;x+=6){
+    // 計算極光每一條的位置與長度
+    const y0=H*(off)+Math.sin(x*.004+t*.3+i*2)*H*.06+Math.sin(x*.011-t*.5+i)*H*.025,len=H*(.16+.12*(.5+.5*Math.sin(x*.006+t*.4+i*1.7))),a=(.16+.1*Math.sin(x*.01+t*.7+i))*aur;
+    // 建立極光的垂直漸層顏色
+    const q=sc.createLinearGradient(0,y0-len*.25,0,y0+len);q.addColorStop(0,`hsla(${hu},90%,60%,0)`);q.addColorStop(.25,`hsla(${hu},90%,62%,${a})`);q.addColorStop(.6,`hsla(${hu+35},90%,55%,${a*.35})`);q.addColorStop(1,`hsla(${hu},90%,50%,0)`);
+    // 畫出極光條
+    sc.globalAlpha=1;sc.fillStyle=q;sc.fillRect(x,y0-len*.25,7,len*1.25)}});
+  // 還原繪圖設定
+  sc.globalAlpha=1;sc.globalCompositeOperation='source-over';
+  // 清空粒子畫布，改成疊加發光模式
+  c.clearRect(0,0,W,H);c.globalCompositeOperation='lighter';
+// 樹底下的綠色光暈
+if(mode=='tree'||P.some(p=>p.mix>0)){const q=c.createRadialGradient(cx,baseY,0,cx,baseY,R*1.5);q.addColorStop(0,'rgba(120,255,200,.22)');q.addColorStop(1,'rgba(120,255,200,0)');c.globalAlpha=Math.min(1,aur);c.fillStyle=q;c.fillRect(cx-R*1.6,baseY-R*.5,R*3.2,R)}
+  // 還原透明度
+  c.globalAlpha=1;
+// 畫樹身深綠剪影
+drawBody();
+// 計算星星閃光的亮度
+{const k=T-flashT;starFlash=k<0?0:k<.35?k/.35:Math.max(0,1-(k-.35)/2.2)}
+  // 畫星星閃光的大光暈
+  if(starFlash>0){const y2=baseY-(TH+20*K),q=c.createRadialGradient(cx,y2,0,cx,y2,R*1.2);q.addColorStop(0,`rgba(255,244,210,${.6*starFlash})`);q.addColorStop(.4,`rgba(255,214,120,${.2*starFlash})`);q.addColorStop(1,'rgba(255,214,120,0)');c.globalAlpha=1;c.fillStyle=q;c.fillRect(cx-R*1.3,y2-R*1.3,R*2.6,R*2.6)}
+  // 手指是否在畫面上（用來推開粒子）
+  const hot=ptr.on;
+// rf：收集朝向前方、要畫成實心的彩帶與裝飾品
+const rf=[];
+  // 逐顆粒子處理（開頭）：先算目標位置
+  for(const p of P){targ(p);let x=tx_,y=ty_,z=tz_,m=mode=='tree'?1:0;
+    // 若正在移動：計算移動進度與淡入
+    if(p.mv){const el=T-p.t0;p.hf=p.late?(el<0?0:Math.min(1,el/.45)):1;if(el<0){x=p.sx;y=p.sy;z=p.sz0;m=mode=='tree'?0:1}else{let k=Math.min(1,el/p.dur),e=ease(k),u=1-e;
+      // 沿貝茲曲線移動，計算目前位置與信封到樹的混合比例
+      x=u*u*p.sx+2*u*e*p.cx+e*e*x;y=u*u*p.sy+2*u*e*p.cy+e*e*y;z=u*u*p.sz0+2*u*e*p.cz+e*e*z;m=mode=='tree'?e:1-e;if(k>=1){p.mv=false;p.hf=1}}}
+    // 記下粒子目前位置
+    p.x=x;p.y=y;p.z=z;p.mix=m;
+    // 投影成螢幕座標
+    const s=F/(F+z);let sx=cx+x*s+p.ox,sy=baseY-y*s+p.oy;
+// 手指靠近時把粒子推開
+if(hot){const dx=sx-ptr.x,dy=sy-ptr.y,d2=dx*dx+dy*dy;if(d2<6400&&d2>1){const d=Math.sqrt(d2),f=(1-d/80)*5;p.ox+=dx/d*f;p.oy+=dy/d*f}}
+    // 被推開的位移逐漸回復
+    p.ox*=.92;p.oy*=.92;
+    // 計算透明度與遠近亮度
+    let al=p.a*(p.hf==null?1:p.hf),da=1;if(m>.5){da=.55+.45*(1-Math.max(0,Math.min(1,(z+R)/(2*R))));da=1-(1-da)*m}
+    // 星星、彩球等的閃爍效果
+    if(p.type>0&&p.type<4)al*=.65+.35*Math.sin(T*3+p.ph*3);
+    // 彩帶上流動的亮光
+    if(p.type==6)al*=.85+.55*Math.max(0,Math.sin(T*2.2-p.hs*TAU*4));
+// 畫信封顏色的粒子
+if(m<.98){const d=p.es*s*2.6;c.globalAlpha=Math.min(1,al*(1-m)*.9);c.drawImage(sprites[p.se],sx-d/2,sy-d/2,d,d)}
+    // 畫樹顏色的粒子（前方的彩帶與裝飾品交給 rf 另外畫）
+    if(m>.02){const d=p.sz*K*s*2.6*(p.type==3?1+starFlash*.6:p.type==6?1+.35*Math.max(0,Math.sin(T*2.2-p.hs*TAU*4)):1);if(p.type==6&&p.sz<10&&z<0&&m>.9){rf.push([p.st,sx,sy,d*1.5,al])}else if(p.type==7&&z<0&&m>.9&&sprites['d_'+p.st]){rf.push(['d_'+p.st,sx,sy,d*.72,al,1])}else{c.globalAlpha=Math.min(1,al*da*m);c.drawImage(sprites[p.st],sx-d/2,sy-d/2,d,d)}}}
+  // 實心繪製 rf 裡的彩帶與裝飾品
+  c.globalCompositeOperation='source-over';for(const r of rf){c.globalAlpha=r[5]?r[4]:Math.min(1,.85+r[4]*.3);c.drawImage(sprites[r[0]],r[1]-r[3]/2,r[2]-r[3]/2,r[3],r[3])}
+  // 彩帶的亮光疊加
+  c.globalCompositeOperation='lighter';for(const r of rf){if(!r[5]&&r[4]>.75){c.globalAlpha=Math.min(1,(r[4]-.7)*.7);const e=r[3]*1.3;c.drawImage(sprites[r[0]],r[1]-e/2,r[2]-e/2,e,e)}}
+  // 還原透明度，畫舊文字與信封光屑
+  c.globalAlpha=1;drawText(dt);drawDust(dt);
+// 星火的移動與繪製
+for(let i=sparks.length-1;i>=0;i--){const s=sparks[i];s.x+=s.vx*dt;s.y+=s.vy*dt;s.vy+=120*dt;s.l-=dt*.8;if(s.l<=0){sparks.splice(i,1);continue}c.globalAlpha=s.l;const d=14*s.l+4;c.drawImage(sprites[s.s],s.x-d/2,s.y-d/2,d,d)}
+// 飄雪的移動與繪製（結晶雪花會旋轉）
+c.globalAlpha=.7;for(const f of snow){f.y+=f.v*dt;f.x+=Math.sin(t+f.p)*14*dt;if(f.y>H){f.y=-6;f.x=rnd()*W}if(f.k){const e=Math.max(14,f.r*9);c.save();c.translate(f.x,f.y);c.rotate(f.p+T*.35);c.drawImage(sprites.flake,-e/2,-e/2,e,e);c.restore()}else{const d=f.r*7;c.drawImage(sprites.white,f.x-d/2,f.y-d/2,d,d)}}
+  // 結束這一幀，預約下一幀
+  c.globalAlpha=1;requestAnimationFrame(frame)}
+// 視窗大小改變時重新計算
+addEventListener('resize',()=>{resize()});
+// 啟動：初始化並開始動畫
+resize();requestAnimationFrame(frame);
+<!-- 程式結束 -->
+</script>
+<!-- 內容結束 -->
+</body>
+<!-- 檔案結束 -->
+</html>
